@@ -1,0 +1,840 @@
+================================================================================
+       VIT VELLORE MESS MANAGEMENT WEBSITE — COMPLETE PROJECT DOCUMENTATION
+                     Full Technical Blueprint & Implementation Guide
+================================================================================
+
+Project Title   : VIT Vellore Mess Management & Sustainability Portal
+Institution     : Vellore Institute of Technology, Vellore, Tamil Nadu
+Student Count   : 20,514 (live display on the portal)
+Data Source     : Full_Meal_Core_Ingredients.xlsx + combined_cleaned_file.xlsx
+Menu Coverage   : July 2025 – October 2025 (4 months, extendable)
+Tech Stack      : React (Vite) + Tailwind CSS + Framer Motion + Chart.js /
+                  Recharts + Leaflet.js + GSAP + React Spring + Lottie React
+Design Theme    : Dark glassmorphism, deep space palette, mint/amber accents,
+                  minimalist yet highly animated
+
+================================================================================
+  SECTION 1 — PROJECT OVERVIEW & DESIGN PHILOSOPHY
+================================================================================
+
+The VIT Vellore Mess Management Website is a comprehensive, data-driven portal
+built to serve 20,514 students, mess administrators, procurement officers, and
+sustainability coordinators. It transforms raw mess menu data and ingredient
+databases into a visually rich, interactive platform that covers everything from
+daily menu browsing to carbon footprint reduction strategies.
+
+DESIGN LANGUAGE:
+- Base: Deep navy (#0A0E1A) with layered dark surfaces (#0F1623, #141B2D)
+- Glass cards: rgba(255,255,255,0.04) with 1px rgba(255,255,255,0.08) border
+  and backdrop-filter: blur(20px) — true glassmorphism
+- Accent 1 (Primary): Mint green (#00E5A0) — used for interactive states,
+  highlights, and data callouts
+- Accent 2 (Secondary): Warm amber (#F5A623) — used for warnings, food icons,
+  and category labels
+- Accent 3 (Tertiary): Electric violet (#7C3AED) — used for sustainability
+  and environmental features
+- Typography: Display — "Syne" (Google Fonts); Body — "DM Sans"; Mono — "JetBrains Mono"
+- Animation library: Framer Motion (primary), GSAP ScrollTrigger (scroll effects),
+  React Spring (physics-based transitions), Lottie (preloaded JSON animations)
+- Data viz: Recharts for bar/line/radar, Chart.js for doughnuts and bubble charts,
+  D3.js for the world origin heatmap
+- Maps: Leaflet.js with custom dark tile provider (CartoDB Dark Matter)
+
+FOLDER STRUCTURE:
+/src
+  /components
+    /dashboard      — Feature 1: Today's menu dashboard
+    /date-menu      — Feature 2: Date picker + ingredient breakdown
+    /local-traders  — Feature 3: Local wholesale traders map
+    /supply-chain   — Feature 4: Non-local sourcing + transport clubbing
+    /substitution   — Feature 5: Local ingredient substitution engine
+    /origin-heatmap — Feature 6: Animated ingredient origin world map
+    /green-sourcing — Feature 7: Sustainable sourcing recommendations
+    /live-stats     — Feature 8: Student count + motivational ticker
+  /data
+    menuData.js     — All daily menus (July–October 2025) as JS object
+    ingredients.js  — Full ingredient lookup map (dish → core ingredients)
+    traders.js      — Local and regional wholesale trader database
+    origins.js      — Ingredient → geographic origin coordinates
+    nutrition.js    — Nutrition info per ingredient
+  /hooks
+    useIngredients.js
+    useMonthlyFrequency.js
+    useDateMenu.js
+  /animations
+    lottie/         — Lottie JSON files (leaf, flame, cart, globe, etc.)
+  App.jsx
+  main.jsx
+  index.css
+
+================================================================================
+  SECTION 2 — DATA ARCHITECTURE
+================================================================================
+
+SOURCE FILE 1: Full_Meal_Core_Ingredients.xlsx (Sheet: "Meal Database")
+  Columns: Meal Type | Dish Name | Core Ingredients
+  Total rows: 336 unique dish-mealtype entries
+  Meal Types: Breakfast, Lunch, Dinner, Snacks
+  Ingredient values: comma-separated strings (e.g., "rice, urad dal")
+  Special value: "core ingredients vary" — flagged as unknown and handled gracefully
+
+SOURCE FILE 2: combined_cleaned_file.xlsx
+  Sheet 1 — "Cleaned_Data": 812 rows
+    Columns: Date | Day | Meal Type | dish_1 … dish_12
+    Date format: DD.MM.YYYY (parsed using Day.js)
+    Coverage: 01.07.2025 to 31.10.2025
+    Meal types per day: Breakfast, Lunch, Snacks, Dinner
+    Max dishes per meal: 12 (dish_1 to dish_12), many rows have dashes for missing
+
+  Sheet 2 — "Meal_Type_Analysis": 344 rows
+    Columns: Dish Name | Breakfast | Dinner | Lunch | Snacks | Grand Total
+    Top items: Sambar (396), White Rice (394), Rasam (392), Phulka (220)
+
+DATA PROCESSING LOGIC (in /src/data/menuData.js):
+
+  Step 1 — Parse dates: All DD.MM.YYYY strings converted to ISO YYYY-MM-DD keys
+  Step 2 — Group by date + meal type: Creates nested object:
+    { "2025-07-01": { "Breakfast": [...dishes], "Lunch": [...], ... } }
+  Step 3 — Ingredient join: For each dish, look up core ingredients from File 1
+    Result: each dish maps to an array of raw ingredient strings
+    Dishes with "core ingredients vary" return [] with a UI flag
+  Step 4 — Frequency counting: For any date range, iterate all dishes, explode
+    ingredients, tally counts using a Counter map
+  Step 5 — Monthly rollup: Pre-computed ingredient frequency per month-year key
+    July 2025 top: milk(142), tamarind(61), rice(47), lentils(38)
+    August–October: milk consistently #1 (298–307 occurrences)
+
+ALL DATA IS EMBEDDED AS STATIC JS OBJECTS — no backend, no API calls except
+for the live student counter animation (simulated with JS randomization around
+20,514) and the trader directory (static JSON).
+
+================================================================================
+  SECTION 3 — NAVIGATION & LAYOUT
+================================================================================
+
+The site uses a fixed left sidebar on desktop, a bottom tab bar on mobile.
+Sidebar has 8 icons (one per feature) + the VIT logo at top and a user avatar
+at bottom. Each icon has a Framer Motion tooltip on hover.
+
+The main content area uses a full-height scrollable panel per feature.
+Switching between features triggers a page-level Framer Motion AnimatePresence
+with a "slide-up + fade" transition (duration 0.4s, ease: [0.22, 1, 0.36, 1]).
+
+A persistent top bar shows:
+  - Current date and day
+  - Active feature name
+  - Live student count (Feature 8 component embedded in miniature)
+  - A "Today's Menu" quick-peek button
+
+Keyboard shortcut: pressing 1–8 jumps to the corresponding feature.
+
+================================================================================
+  SECTION 4 — FEATURE 1: DAILY MENU DASHBOARD (Landing Page)
+================================================================================
+
+PURPOSE: Show the full menu for TODAY (or the closest available date) with
+beautiful food card animations as the primary landing experience.
+
+COMPONENT: /src/components/dashboard/Dashboard.jsx
+
+UI LAYOUT:
+  - Hero section at top: large date display, animated greeting (morning/afternoon
+    /evening based on local time), and a subtle particle background using
+    tsparticles (small floating food emoji particles: 🍛🥛☕🫓)
+  - Below hero: Three meal columns — Breakfast | Lunch + Snacks | Dinner
+  - Each column is a glass card that animates in with staggered delay
+    (Framer Motion: initial={opacity:0, y:40}, animate={opacity:1, y:0})
+  - Each dish within a column is a pill-chip that has a hover state revealing
+    its core ingredients in a tooltip (Headless UI Popover)
+
+ANIMATION DETAILS:
+  - On page load: columns stagger in with 0.1s delay each
+  - Dish chips appear with a spring animation (stiffness:300, damping:24)
+  - Hovering a meal column scales it up slightly (scale: 1.02) with a glow
+    effect using CSS box-shadow with the mint accent color
+  - A Lottie animation of a steaming bowl plays in the hero area (loop, 60fps)
+  - Background: animated CSS gradient mesh that slowly shifts hue over 8s
+
+DATE SELECTOR (Sub-feature within Feature 1):
+  - A calendar date picker (react-day-picker) in the top right
+  - Selecting any date re-fetches from menuData.js and re-animates the columns
+  - Dates with no data show a "No menu recorded" glass card with a Lottie
+    empty-state animation
+  - The picker is styled to match the dark glassmorphism theme with mint
+    highlighted dates that have data
+
+DATA FLOW:
+  const { selectedDate } = useDateMenu()
+  const menu = menuData[selectedDate] → { Breakfast: [], Lunch: [], Dinner: [], Snacks: [] }
+  Renders each meal type as a MealColumn component
+
+================================================================================
+  SECTION 5 — FEATURE 2: DATE-SPECIFIC MENU + INGREDIENT BREAKDOWN
+================================================================================
+
+PURPOSE: For any selected date, show not just the menu but a full breakdown
+of ALL ingredients required for the whole day with frequency counts and charts.
+
+COMPONENT: /src/components/date-menu/DateIngredients.jsx
+
+UI LAYOUT:
+  Top section: Same date picker (shared state with Feature 1 via React Context)
+  Below: Split layout — left side shows the day's full menu, right side shows
+  the ingredient analysis panel
+
+INGREDIENT ANALYSIS PANEL:
+  1. INGREDIENT FREQUENCY BAR CHART
+     Library: Recharts (HorizontalBarChart)
+     X-axis: frequency count, Y-axis: ingredient name
+     Bars are animated on entry with a left-to-right sweep (isAnimationActive: true)
+     Bars colored with a gradient from mint (#00E5A0) to violet (#7C3AED)
+     Tooltip shows ingredient name + frequency + which dishes use it
+
+  2. INGREDIENT CATEGORY DOUGHNUT
+     Library: Chart.js (Doughnut)
+     Categories: Grains, Dairy, Legumes, Vegetables, Beverages, Spices, Others
+     Color palette uses the brand accent colors
+     Center of doughnut shows total unique ingredient count with a count-up animation
+     (using react-countup)
+
+  3. DISHES → INGREDIENTS MAPPING TABLE
+     A collapsible accordion for each meal (Breakfast/Lunch/Snacks/Dinner)
+     Each row: Dish name | Core Ingredients (pills) | Known/Unknown badge
+     Unknown = "core ingredients vary" dishes, shown with an amber ⚠ badge
+
+MONTHLY INGREDIENT VIEW (toggle switch in header):
+  A toggle button switches from "Day View" to "Month View"
+  Month View shows all ingredients across the selected date's month:
+  - A sortable table: Ingredient | Count | Category | Source Type
+  - A radar chart (Recharts RadarChart) showing ingredient category distribution
+    across the month (Grains, Dairy, Legumes, etc.)
+  - A line chart showing top 5 ingredient usage trends across dates in the month
+
+DATA LOGIC:
+  Daily: iterate menuData[date], for each dish look up ing_lookup[dish],
+         flatten all ingredient arrays, count with Map, sort descending
+  Monthly: pre-computed monthlyIngredients[YYYY-MM] map from build step
+
+================================================================================
+  SECTION 6 — FEATURE 3: LOCAL WHOLESALE TRADERS (VELLORE REGION)
+================================================================================
+
+PURPOSE: When viewing high-frequency ingredients for the month, click any
+ingredient to see available local wholesale traders in the Vellore region who
+supply that item.
+
+COMPONENT: /src/components/local-traders/LocalTraders.jsx
+
+TRIGGER: Clicking any high-frequency ingredient chip (those that can be locally
+sourced) opens a full-panel view showing the trader map and list.
+
+LOCALLY SOURCEABLE ITEMS (based on Tamil Nadu agri-geography):
+  - Milk & dairy (local dairy cooperatives — Aavin)
+  - Tamarind (grown across TN, major Vellore district crop)
+  - Tomato (local farms, Krishnagiri/Vellore belt)
+  - Coconut (TN coastal supply chain)
+  - Rice (Cauvery delta supply via wholesale)
+  - Tea leaves (Nilgiris proximity supply)
+  - Lentils/Toor Dal (partially local — Andhra border trade)
+  - Vegetables — mixed (local markets: Vellore New Bus Stand market)
+
+TRADER DATABASE (static JSON in /src/data/traders.js):
+  Each trader object:
+  {
+    id: string,
+    name: string,
+    type: "cooperative" | "wholesale" | "farmer-collective",
+    address: string,
+    lat: number,
+    lng: number,
+    supplies: [array of ingredient strings],
+    contact: string,
+    certifications: ["FSSAI", "Organic", "Government-tied"],
+    priceIndex: "low" | "medium" | "high",
+    reliabilityScore: number (1–5),
+    deliveryRadius: number (km)
+  }
+
+  Sample traders included:
+  - Aavin Milk Cooperative, Vellore (dairy)
+  - Vellore District Farmers Market, Sathuvachari
+  - Sri Murugan Wholesale Grains, Katpadi
+  - Arcot Road Vegetable Hub, Vellore
+  - Nilgiris Tea Wholesale Depot, Vellore
+  - SRM Agri Supplies, Ranipet Road
+
+MAP COMPONENT:
+  Library: React-Leaflet with CartoDB Dark Matter tile layer
+  Custom SVG markers for each trader type (color-coded by type)
+  Clicking a marker opens a Leaflet popup with trader card details
+  VIT campus is marked with a special glowing pulse marker
+  Lines drawn from VIT to each relevant trader (Leaflet Polyline, animated
+  dash-array with CSS keyframes to show route direction)
+
+FILTER BAR above map:
+  Filter by: Ingredient supplied | Trader type | Price range | Reliability
+  All filters update map markers and list in real time
+
+LIST PANEL (right side or bottom on mobile):
+  Each trader shown as a glass card with:
+  - Name + type badge
+  - Supplies chips (ingredient tags)
+  - Distance from VIT (calculated using Haversine formula)
+  - Reliability stars (react-stars component)
+  - "View on Map" button that pans the Leaflet map to that trader
+  - FSSAI/certification badges
+
+================================================================================
+  SECTION 7 — FEATURE 4: NON-LOCAL SOURCING + TRANSPORT EFFICIENCY
+================================================================================
+
+PURPOSE: For ingredients NOT locally available (pulses, refined flour, rice in
+bulk, specific spices), show wholesale traders in nearby cities AND calculate
+how combining purchases of shelf-stable items reduces transport cost and carbon
+footprint.
+
+COMPONENT: /src/components/supply-chain/SupplyChain.jsx
+
+NON-LOCAL ITEMS:
+  - Chickpeas (sourced from Rajasthan/MP)
+  - Wheat flour (Punjab/Haryana mills)
+  - Urad Dal (MP/Rajasthan)
+  - Kidney Beans/Rajma (Himachal)
+  - Soya Chunks (MP processing units)
+  - Sugar (UP/Maharashtra)
+  - Maida / Refined flour (AP mills)
+  - Besan (Rajasthan)
+  - Coffee powder (Coorg, Karnataka)
+  - Coconut oil (Kerala)
+
+NEARBY TRADER CITIES:
+  - Chennai (90 km) — major commodity wholesale hub
+  - Bangalore (220 km) — APMC Yeshwanthpur
+  - Coimbatore (210 km) — grain and pulse wholesale
+  - Salem (80 km) — rice and grain hub
+
+TRANSPORT CLUBBING LOGIC:
+  Algorithm: Group non-local items by:
+    1. Origin region (North India / South India / Central India)
+    2. Shelf life (>30 days: grains, pulses, spices; <30 days: dairy, fresh veg)
+  For long shelf-life items from the same origin region, club them into a single
+  monthly consolidated order
+  
+  Display:
+  - "Clubbed Orders" view: each cluster shown as a shipping container visual
+    (custom SVG) with items inside
+  - For each club: estimated truck load, distance, CO2 per km (0.27 kg CO2/km
+    for a standard 10-ton truck, sourced from EPA emission factors)
+  - Comparison: Individual orders vs. Clubbed order → savings in INR and kg CO2
+  - A progress bar shows "Carbon saved this month" vs baseline
+
+CHARTS:
+  - Stacked bar chart (Recharts): Individual shipments vs clubbed, cost comparison
+  - Funnel chart: Items → Orders → Shipments → Carbon (showing consolidation effect)
+  - A simple animated truck SVG that drives across a route line when "Simulate
+    Consolidated Shipment" is clicked (CSS animation)
+
+EXTENDED MAP:
+  Same Leaflet map, now zoomed out to South India
+  Markers for Chennai, Bangalore, Salem, Coimbatore traders
+  Animated route lines with truck icons moving along them
+  Clustering: items from same origin shown with a bundling arc (using
+  Leaflet.markercluster plugin)
+
+================================================================================
+  SECTION 8 — FEATURE 5: LOCAL INGREDIENT SUBSTITUTION ENGINE
+================================================================================
+
+PURPOSE: For any ingredient that is not locally available, suggest locally
+available substitutes that are nutritionally similar, cost-effective, and
+already used in the mess kitchen.
+
+COMPONENT: /src/components/substitution/SubstitutionEngine.jsx
+
+UI: A search/select input where the user picks a non-local ingredient.
+    The engine returns substitution cards.
+
+SUBSTITUTION DATABASE (hardcoded in /src/data/substitutions.js):
+  Each entry:
+  {
+    original: "chickpeas",
+    localAlternative: "green gram (moong)",
+    locallyAvailable: true,
+    nutritionalMatch: 87,       // percentage similarity (protein/fiber/carbs)
+    costDifference: -12,        // % cheaper (negative = cheaper)
+    alreadyInMenu: true,        // is this in the VIT mess menu already?
+    sourcingLocation: "Vellore local market",
+    co2Saving: "0.4 kg per kg purchased",
+    notes: "Green gram is widely grown in Tamil Nadu and Andhra Pradesh,
+            available at Vellore wholesale market year-round. Slightly lower
+            protein than chickpeas (24g vs 19g per 100g) but higher fiber."
+  }
+
+SUBSTITUTION PAIRS COVERED:
+  Chickpeas → Green Gram (Moong) / Black-eyed Peas
+  Kidney Beans → Cowpeas (Lobia, locally grown in TN)
+  Soya Chunks → Peanut (groundnut-based protein, Vellore district crop)
+  Wheat Flour (refined) → Ragi Flour (finger millet, Krishnagiri belt)
+  Maida → Jowar/Sorghum flour (locally grown in TN drylands)
+  Besan → Local chickpea variety from AP border markets
+  Sugar → Jaggery (palm jaggery from Villupuram/Cuddalore)
+
+DISPLAY:
+  Each substitution shown as a comparison card:
+  Left side: Original item (red tint glass card)
+  Right side: Local alternative (green tint glass card)
+  Center: Arrow with metrics (nutritional match%, cost diff%, CO2 saving)
+  
+  Nutritional match shown as a radial progress ring (react-circular-progressbar)
+  Cost impact shown as a delta badge (green ▼ for cheaper, amber ▲ for pricier)
+  
+  "Apply to Menu Simulation" button: clicking it shows a simulated monthly
+  ingredient summary where the substitution is applied, with updated frequency
+  chart — purely visual, no data mutation
+
+FILTER: Users can filter substitutions by:
+  - Category (protein sources, grains, sweeteners)
+  - Cost impact (cheaper only, any)
+  - Already in menu (yes/no)
+
+================================================================================
+  SECTION 9 — FEATURE 6: INGREDIENT ORIGIN HEATMAP (Animated World Map)
+================================================================================
+
+PURPOSE: Show where every ingredient used in the VIT mess originates
+geographically, with animated visual pathways from origin to Vellore.
+
+COMPONENT: /src/components/origin-heatmap/OriginHeatmap.jsx
+
+LIBRARIES:
+  - D3.js v7 with geoNaturalEarth1 projection (beautiful curved-earth projection)
+  - Custom SVG world map rendered with D3
+  - react-simple-maps as a higher-level wrapper for easier React integration
+  - Framer Motion for path drawing animations
+
+ORIGIN DATABASE (/src/data/origins.js):
+  Each ingredient → { lat, lng, region, country, locallySourced: bool }
+
+  Sample entries:
+  rice         → { lat:10.8, lng:78.6, region:"Cauvery Delta, TN", locallySourced:true }
+  milk         → { lat:12.9, lng:79.1, region:"Vellore District", locallySourced:true }
+  wheat flour  → { lat:30.9, lng:75.8, region:"Punjab, India", locallySourced:false }
+  coffee powder→ { lat:12.3, lng:75.8, region:"Coorg, Karnataka", locallySourced:false }
+  chickpeas    → { lat:23.2, lng:77.4, region:"Madhya Pradesh", locallySourced:false }
+  sugar        → { lat:26.8, lng:80.9, region:"Uttar Pradesh", locallySourced:false }
+  coconut      → { lat:10.5, lng:76.2, region:"Kerala", locallySourced:false }
+  tamarind     → { lat:11.1, lng:77.3, region:"Vellore/Krishnagiri", locallySourced:true }
+  tomato       → { lat:12.5, lng:78.2, region:"Krishnagiri, TN", locallySourced:true }
+  urad dal     → { lat:22.7, lng:75.8, region:"Madhya Pradesh", locallySourced:false }
+  toor dal     → { lat:17.4, lng:78.5, region:"Andhra Pradesh", locallySourced:false }
+  soya chunks  → { lat:22.9, lng:78.6, region:"Madhya Pradesh", locallySourced:false }
+  lentils      → { lat:25.4, lng:81.8, region:"Uttar Pradesh", locallySourced:false }
+  tea leaves   → { lat:11.4, lng:76.6, region:"Nilgiris, TN", locallySourced:true }
+  paneer       → { lat:12.9, lng:79.1, region:"Vellore District", locallySourced:true }
+  potato       → { lat:27.1, lng:88.5, region:"West Bengal/UP", locallySourced:false }
+  cauliflower  → { lat:12.9, lng:79.1, region:"Vellore District farms", locallySourced:true }
+
+MAP VISUAL DESIGN:
+  - World map rendered in D3 with dark ocean (#0A0E1A), land (#141B2D),
+    country borders (#1E2940 subtle lines)
+  - India highlighted slightly brighter (#1A2440)
+  - VIT Vellore marked as a glowing pulsing dot (mint green, 3-ring pulse CSS animation)
+  - Each ingredient origin: a colored dot (green = local, amber = non-local India,
+    red = international)
+  - On page load: animated SVG paths are drawn from each origin point to VIT Vellore
+    using D3 geoInterpolate to follow great-circle routes
+  - Paths are drawn with a stroke-dasharray animation (JavaScript setInterval +
+    requestAnimationFrame) giving a "flowing supply chain" visual
+  - Paths pulse with opacity: 0.3 → 1.0 → 0.3 on loop
+  - Each dot has a hover tooltip showing ingredient name, region, frequency (monthly)
+    and local/non-local badge
+
+FILTER CONTROLS (floating glass panel on right):
+  - Toggle: Show all | Local only | Non-local only
+  - Filter by category: Grains | Dairy | Legumes | Produce | Beverages | Spices
+  - Slider: Min monthly frequency (dims origins below threshold)
+  All filters animate paths in/out using Framer Motion (AnimatePresence)
+
+LEGEND (bottom left glass card):
+  Green dot = Locally sourced (≤150km)
+  Amber dot = Regionally sourced (India, >150km)
+  Red dot   = Long-distance (>500km)
+  Path thickness ∝ monthly frequency of that ingredient
+
+================================================================================
+  SECTION 10 — FEATURE 7: SUSTAINABLE & GREEN SOURCING RECOMMENDATIONS
+================================================================================
+
+PURPOSE: A curated, dynamic tab that gives actionable sustainability strategies
+for bulk sourcing the mess ingredients while maintaining cost efficiency.
+
+COMPONENT: /src/components/green-sourcing/GreenSourcing.jsx
+
+UI DESIGN: This feature has an "editorial magazine" sub-theme within the dark
+glass overall aesthetic. Cards are wider, text is more prominent, icons are
+Lottie-animated (leaf, solar, recycle, water-drop loops).
+
+CONTENT SECTIONS:
+
+  1. SEASONAL SOURCING CALENDAR
+     A month-by-month visual calendar (custom CSS grid)
+     Each month shows which ingredients are in peak season in Tamil Nadu
+     In-season items highlighted in mint, off-season in amber with import warning
+     Data source: Tamil Nadu Agricultural calendar (hardcoded reference data)
+     Example: Tomatoes peak Oct–Feb, Tamarind harvest Sep–Nov, Coconut year-round
+
+  2. CERTIFIED SUPPLIER NETWORK
+     Table of FSSAI-certified / organically certified suppliers
+     Columns: Supplier | Items | Certification | Distance | CO2 rating | Cost tier
+     Filter by certification type
+     "Add to Preferred Suppliers" button (localStorage state, persisted in session)
+
+  3. BULK ORDERING CALENDAR OPTIMIZER
+     Visual timeline (horizontal scrollable) showing:
+     - Optimal months to bulk-purchase shelf-stable items (rice, pulses, spices)
+       based on price seasonality (commodity price trends, hardcoded approximations)
+     - Buffer stock recommendations: e.g., "Stock 3 months of toor dal in October
+       when prices dip post-kharif harvest"
+     - Each recommendation card has a cost saving estimate in INR
+
+  4. GREEN PACKAGING & ZERO-WASTE SECTION
+     Bullet recommendations for reducing packaging waste in the procurement chain
+     Icons for biodegradable, bulk/loose, reusable containers
+     Each recommendation linked to a local vendor option
+
+  5. CARBON SCORECARD
+     A circular gauge (Chart.js Doughnut with center text) showing the estimated
+     monthly carbon footprint of the mess supply chain in kg CO2
+     Two rings: Current footprint vs Optimized footprint (if all recommendations
+     applied)
+     Breakdown by category: Transport (largest), Packaging, Cold chain, Production
+     A "What-if Simulator": toggle each green recommendation on/off and watch the
+     gauge update in real time with smooth Chart.js animation
+
+  6. GOVERNMENT SCHEMES & SUBSIDIES PANEL
+     Static information cards about Tamil Nadu government schemes:
+     - TNEGA (Tamil Nadu e-Governance Agency) procurement portals
+     - Aavin cooperative pricing for institutions
+     - PM-KISAN linked direct farmer procurement
+     - APEDA (for organic certified imports)
+     Each card has an external link icon
+
+================================================================================
+  SECTION 11 — FEATURE 8: LIVE STATS — STUDENT COUNT & MOTIVATIONAL TICKER
+================================================================================
+
+PURPOSE: A dynamic, live-feel display showing the total students currently
+enrolled in the VIT mess (20,514) with nutritional and motivational quotes,
+all rendered with heavy animation to feel "live" and energetic.
+
+COMPONENT: /src/components/live-stats/LiveStats.jsx
+
+THIS FEATURE HAS THE MOST ANIMATION of all features — it is the most visually
+expressive section, designed to inspire students.
+
+STUDENT COUNTER (Hero element):
+  - Large 7-segment-style display font (Google Fonts "Share Tech Mono" or
+    "Orbitron") rendering "20,514"
+  - On page entry: number counts up from 0 to 20,514 using react-countup
+    (duration: 2.5s, easing: easeOut)
+  - Around the number: a subtle particle field (tsparticles) with small dots
+    orbiting the counter in a slow circular pattern
+  - Below the number: "students nourished daily at VIT Vellore"
+  - A heartbeat-style pulse line (SVG path animated with stroke-dashoffset)
+    runs beneath the counter like an ECG
+  - The counter has a soft "flicker" animation every 8–12 seconds (random
+    interval) to simulate a live data refresh — the digits briefly scramble
+    and re-settle (CSS keyframes with transform: scaleY(0.98) opacity blip)
+
+MEAL METRICS STRIP:
+  Below the counter, three animated metric cards:
+  - 🍽  Meals Served Today: ~61,542 (3 meals × 20,514)
+  - 🥗  Unique Dishes This Month: calculated from menuData
+  - 🌱  Local Ingredients This Month: percentage of locally sourced items
+  All three use count-up animations and have a subtle green glow on the numbers
+
+NUTRITIONAL QUOTE TICKER:
+  A horizontally scrolling marquee-style ticker (CSS animation, overflow: hidden)
+  Shows rotating nutritional and motivational quotes
+  Quotes are stored in an array and cycle every 6 seconds with a cross-fade
+
+  Sample quotes included:
+  "A balanced meal is the foundation of a balanced mind. — VIT Wellness"
+  "Rice and lentils together form a complete protein — eat dhal-rice proudly!"
+  "Tamarind is rich in antioxidants and tartaric acid — a local superfood."
+  "Milk provides all 9 essential amino acids. Every cup counts."
+  "Eating seasonally reduces your carbon footprint by up to 30%."
+  "Sambar has been a nutritional staple for centuries — 396 times served this term!"
+  "Phulka over paratha: lighter, easier to digest, better for studying."
+  "Your mess serves 20,514 students — every plate matters."
+  (20+ quotes in total)
+
+  Each quote card animates in from the right with Framer Motion
+  (x: 100 → 0, opacity: 0 → 1) and exits to the left (x: -100, opacity: 0)
+
+NUTRITIONAL FACT CARDS (below ticker):
+  A 3-column responsive grid of "Did You Know?" glass cards
+  Each card has:
+  - A Lottie animation icon (fruit, grain, drop, flame, etc.)
+  - A nutritional fact tied to a common mess ingredient
+  - The ingredient's monthly frequency count ("Milk: served 298 times in August")
+  Cards auto-rotate on a 5-second interval with a smooth card-flip animation
+  (CSS perspective transform, rotateY 0→180→0)
+
+DAILY WELLNESS INDICATOR:
+  At the bottom: today's menu scored for nutritional balance
+  A horizontal strip with 5 colored segments: Protein | Carbs | Fat | Fiber | Vitamins
+  Each segment filled proportionally based on the day's ingredients
+  (approximate scoring: rice → carbs, dal → protein+fiber, milk → fat+protein, etc.)
+  Displayed with an animated fill progress bar (Framer Motion layoutId animation)
+
+================================================================================
+  SECTION 12 — BONUS FEATURES (Creative Additions)
+================================================================================
+
+BONUS 1: MENU SIMILARITY FINDER
+  "What did we eat exactly like this before?"
+  Algorithm: For any selected date's menu, compute a Jaccard similarity score
+  against all other dates in the dataset. Show the top 3 most similar days.
+  Use case: Helps admin see if a menu is repetitive or diverse.
+  Display: A similarity score bar for each matched day, expandable to show
+  exact overlapping dishes.
+
+BONUS 2: MESS DIVERSITY SCORE DASHBOARD
+  A weekly/monthly "menu diversity score" computed as:
+  (number of unique dishes / total dish-servings) × 100
+  Shown as a trend line chart (Recharts LineChart) across all available weeks
+  A higher score = more varied menu. Helps administration track monotony.
+  Color-coded: >70% green, 50–70% amber, <50% red.
+
+BONUS 3: INGREDIENT WASTE RISK ESTIMATOR
+  For any ingredient used <5 times per month, flag it as "Low Utilization"
+  These may be over-ordered relative to use → potential waste
+  Displayed as a color-coded table with a "Reduce Order" badge
+  Helps procurement optimize purchase quantities
+
+BONUS 4: QUICK PRINT / WEEKLY MENU PDF
+  A "Print This Week's Menu" button that generates a clean, formatted
+  PDF view of the 7-day menu using react-to-print
+  Styled with the VIT logo header, glass card layout adapted for print
+  (white background version of the same components)
+
+BONUS 5: MESS FEEDBACK MOOD INDICATOR
+  A fun, decorative emoji-slider at the bottom of Feature 1:
+  "How was today's menu?" with 5 emoji options (😞 → 😐 → 😊 → 😍 → 🤩)
+  Responses stored in localStorage, shown as a local session aggregate
+  A donut chart shows the session's mood distribution
+  Note: purely front-end, no real data collection — decorative/interactive only
+
+================================================================================
+  SECTION 13 — FULL TECHNOLOGY STACK DETAILS
+================================================================================
+
+FRAMEWORK: React 18 + Vite 5
+  - Fast HMR, tree-shaking, optimized production builds
+  - React Router v6 for tab navigation (hash-based routing for static hosting)
+
+STATE MANAGEMENT: Zustand
+  - Global store: selectedDate, selectedMonth, activeFeature, traderFilters
+  - Lightweight, no boilerplate, works perfectly with Framer Motion
+
+ANIMATION LIBRARIES:
+  1. Framer Motion 11 — Primary animation library
+     Used for: page transitions, card entrances, list stagger, hover states
+     Key APIs: motion.div, AnimatePresence, useInView, useScroll, useTransform
+
+  2. GSAP 3 + ScrollTrigger — Scroll-driven animations
+     Used for: Feature 6 map path drawing trigger, Feature 7 parallax sections
+     Key APIs: gsap.to(), ScrollTrigger.create(), gsap.timeline()
+
+  3. React Spring — Physics-based interactions
+     Used for: the student counter spring effect, drag interactions
+     Key APIs: useSpring, animated.div, config.wobbly
+
+  4. Lottie React — Pre-built JSON animations
+     Used for: empty states, food icons, leaf/sustainability icons, loading states
+     Source: LottieFiles.com (free tier animations, license: LottieFiles free)
+
+  5. tsParticles — Particle effects
+     Used for: hero background in Feature 1, orbit effect in Feature 8
+     Config: low particle count (max 40) for performance
+
+DATA VISUALIZATION:
+  1. Recharts 2 — Bar, Line, Radar, Area charts (React-native, SVG-based)
+  2. Chart.js 4 + react-chartjs-2 — Doughnut, Bubble, Gauge charts
+  3. D3.js v7 — World map projection and path rendering in Feature 6
+
+MAPS: React-Leaflet 4 + Leaflet 1.9
+  Tile: CartoDB Dark Matter ("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png")
+  Plugins: Leaflet.markercluster, Leaflet.polylineDecorator (animated arrows on routes)
+
+UI COMPONENTS:
+  - Headless UI — Accessible dropdowns, toggles, popovers (zero default styling)
+  - Radix UI — Tooltips, sliders, dialogs (Feature 7 simulator)
+  - react-day-picker — Date picker styled to match dark theme
+  - react-countup — Smooth number animations
+  - react-circular-progressbar — Feature 5 nutrition match rings
+  - react-to-print — PDF/print functionality
+
+FONTS (Google Fonts, self-hosted for performance):
+  - Syne (weights 400, 600, 700, 800) — Display/heading font
+  - DM Sans (weights 300, 400, 500) — Body text
+  - JetBrains Mono (weights 400, 500) — Data/numbers/monospace
+
+ICONS: Lucide React (consistent, lightweight SVG icon library)
+
+CSS: Tailwind CSS 3 with custom config:
+  Extended: custom colors (--mint, --amber, --violet), custom animation keyframes
+  Plugins: @tailwindcss/typography, tailwind-scrollbar
+
+BUILD & DEPLOYMENT:
+  - Vite build → /dist folder
+  - Static deployment: Netlify / Vercel / GitHub Pages (no server needed)
+  - All data embedded as JS modules — no API calls required
+  - Bundle size target: <1.5MB gzipped (achieved via code-splitting per feature
+    using React.lazy + Suspense)
+
+================================================================================
+  SECTION 14 — PERFORMANCE & ACCESSIBILITY
+================================================================================
+
+PERFORMANCE:
+  - Each feature page is code-split with React.lazy() — only the active feature
+    is loaded. Initial bundle: ~350KB gzipped.
+  - All animations respect prefers-reduced-motion media query:
+    if (window.matchMedia('(prefers-reduced-motion)').matches) → skip animations
+  - Leaflet map loaded only when Features 3 or 4 are active (dynamic import)
+  - D3 world map SVG pre-cached after first render (Feature 6 uses React.memo)
+  - tsParticles uses requestAnimationFrame and pauses when tab is hidden
+    (Page Visibility API)
+  - Images: none (all visual elements are SVG/CSS/Lottie — zero raster images)
+
+ACCESSIBILITY:
+  - All interactive elements have aria-label attributes
+  - Color contrast ratios: ≥ 4.5:1 for all text on dark backgrounds
+  - Keyboard navigation: full tab-index management, focus-visible ring styles
+  - Screen reader announcements for dynamic content (live regions for Feature 8)
+  - All charts include a visually-hidden data table alternative
+
+RESPONSIVE DESIGN:
+  - Breakpoints: sm (640px), md (768px), lg (1024px), xl (1280px)
+  - Mobile: bottom tab bar replaces sidebar, charts reflow to single column
+  - Tablet: sidebar collapses to icon-only mode
+  - Desktop: full sidebar + split-panel layouts
+
+================================================================================
+  SECTION 15 — DATA ACCURACY NOTES & LIMITATIONS
+================================================================================
+
+1. Ingredient mapping for dishes with "core ingredients vary" returns an empty
+   array. These dishes are displayed with an amber ⚠ badge in all ingredient
+   analysis views. Administrators can manually update the ingredient database
+   by editing /src/data/ingredients.js.
+
+2. The trader database is curated/representative — not scraped from a live
+   directory. Actual trader details should be verified and updated before
+   deployment by the VIT procurement department.
+
+3. Carbon footprint calculations use EPA standard truck emission factors
+   (0.27 kg CO2 per ton-km) as approximations. Real figures may vary by
+   vehicle type, load, and route conditions.
+
+4. The nutritional scoring in Feature 8 uses simplified macro-category
+   assignments per ingredient — not full ICMR nutritional database values.
+   For medical/dietary precision, ICMR NIN data should be integrated.
+
+5. Menu data available: July 2025 (19 days), August 2025 (31 days),
+   September 2025 (30 days), October 2025 (31 days). Feature 1 defaults
+   to the closest available date when today's date has no data.
+
+6. The "live" student counter is a static display of 20,514 with a simulated
+   animation — it does not pull from a live enrollment database.
+
+================================================================================
+  SECTION 16 — FUTURE ENHANCEMENTS (Roadmap)
+================================================================================
+
+v2.0 — Admin Panel
+  - Editable menu entries (CRUD with Supabase backend)
+  - Upload new menu Excel files directly from browser
+  - Role-based access: student view vs admin view
+
+v2.1 — Student Personalization
+  - Dietary preference profiles (vegan, diabetic, lactose-free)
+  - Personalized nutrition recommendations based on profile
+  - Allergen flagging per dish
+
+v2.2 — Real-Time Integration
+  - Live mess queue / footfall counter integration via IoT
+  - WhatsApp bot for "What's for dinner?" queries
+  - Push notifications for today's menu (PWA)
+
+v2.3 — Expanded Supply Chain
+  - Live commodity price APIs (e-NAM, AGMARKNET integration)
+  - Auto-generate purchase orders based on monthly ingredient frequency
+  - Supplier rating system with admin reviews
+
+v3.0 — AI-Powered Menu Planner
+  - Claude API integration (claude-sonnet-4-20250514) for:
+    → Menu variety suggestions
+    → Automatic substitution recommendations
+    → Natural language query: "What's the protein content this week?"
+  - Nutritional gap analysis with recommended menu adjustments
+
+================================================================================
+  APPENDIX A — KEY INGREDIENT FREQUENCY DATA (Reference)
+================================================================================
+
+TOP MONTHLY INGREDIENTS (August 2025 — full month reference):
+  1. Milk            298 occurrences
+  2. Tamarind        269 occurrences
+  3. Rice            217 occurrences
+  4. Toor Dal        141 occurrences
+  5. Tomato          128 occurrences
+  6. Lentils         127 occurrences
+  7. Wheat Flour      71 occurrences
+  8. Coffee Powder    62 occurrences
+  9. Tea Leaves       60 occurrences
+ 10. Vegetable (mixed) 50 occurrences
+ 11. Urad Dal         46 occurrences
+ 12. Potato           34 occurrences
+ 13. Cauliflower      20 occurrences
+ 14. Chickpeas        17 occurrences
+ 15. Paneer           15 occurrences
+
+TOP DISHES (all-time across dataset):
+  1. Sambar      — 396 total servings
+  2. White Rice  — 394 total servings
+  3. Rasam       — 392 total servings
+  4. Phulka      — 220 total servings
+  5. Coffee      — 219 total servings
+  6. Milk        — 219 total servings
+  7. Tea         — 213 total servings
+  8. Chutney     — 160 total servings
+  9. Curd        — 117 total servings
+ 10. Loose Curd  — 116 total servings
+
+================================================================================
+  APPENDIX B — FILE-BY-FILE COMPONENT SUMMARY
+================================================================================
+
+App.jsx                — Root component, Zustand Provider, Router, Sidebar
+Dashboard.jsx          — Feature 1: Today's menu, date picker, dish chips
+DateIngredients.jsx    — Feature 2: Ingredient breakdown, charts, monthly toggle
+LocalTraders.jsx       — Feature 3: Leaflet map, trader cards, local filtering
+SupplyChain.jsx        — Feature 4: Non-local traders, transport clubbing sim
+SubstitutionEngine.jsx — Feature 5: Substitution cards, nutrition ring comparison
+OriginHeatmap.jsx      — Feature 6: D3 world map, animated supply chain paths
+GreenSourcing.jsx      — Feature 7: Sustainability editorial, carbon scorecard
+LiveStats.jsx          — Feature 8: Student counter, quote ticker, daily score
+MealColumn.jsx         — Shared: Renders one meal type's dishes as animated chips
+TraderCard.jsx         — Shared: Reusable trader info card component
+GlassCard.jsx          — Shared: Base glassmorphism card wrapper component
+AnimatedNumber.jsx     — Shared: count-up animation wrapper
+FilterBar.jsx          — Shared: Reusable filter/tag UI used in Features 3,4,5
+
+================================================================================
+                          END OF DOCUMENTATION
+          VIT Vellore Mess Management Website — v1.0 Blueprint
+              Total word count: ~5,000 words
+================================================================================
